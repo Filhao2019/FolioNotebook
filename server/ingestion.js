@@ -162,7 +162,6 @@ export function createIngestor(db, scanner, { concurrency = 2 } = {}) {
     }
   }
   async function tick() {
-    if (stopped || running.size >= maxConcurrent) return;
     while (!stopped && running.size < maxConcurrent) {
       let job;
       try {

@@ -317,7 +317,12 @@ export function createProvider(providerId, key, options = {}) {
   const fetcher = options.fetcher || fetch;
   const maxRetries = options.maxRetries ?? 2;
   const retryBaseDelayMs = options.retryBaseDelayMs ?? 1000;
-  const defaultConnectTimeoutMs = options.connectTimeoutMs ?? 20_000;
+  // Local servers send headers only after loading the model, which can take minutes on CPU.
+  const defaultConnectTimeoutMs =
+    options.connectTimeoutMs ??
+    (config.protocol === "ollama" || providerId === "localopenai"
+      ? 180_000
+      : 20_000);
   const defaultIdleTimeoutMs = options.idleTimeoutMs ?? 60_000;
   const headers = {
     "Content-Type": "application/json",
