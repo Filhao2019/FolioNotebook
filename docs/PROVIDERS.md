@@ -12,6 +12,7 @@ API contracts and authentication documentation were reviewed on 2026-11-10. Mode
 | Ollama Cloud  | ollama.com API key                                           | `/api/tags`                                    | Compatible Chat Completions       |
 | xAI           | API bearer key                                               | `/v1/models`                                   | Chat Completions SSE              |
 | Ollama        | Administrator-enabled loopback service                       | `/api/tags`                                    | Local compatible Chat Completions |
+| Local OpenAI-compatible | Administrator-enabled loopback URL (optional bearer key) | `/models` | Local compatible Chat Completions SSE |
 
 All adapters are real network implementations. Repeatable tests use fixtures for the four protocol families; additional compatible services share the adapter. **No paid service was tested with a live key during development.** This is implemented integration support, not proof of successful operation against a particular user's current account.
 
@@ -44,6 +45,10 @@ This connection is disabled for production and non-loopback hosts. Anyone who ca
 For OpenRouter authorization, Folio redirects to `https://openrouter.ai/auth`, uses S256 PKCE, binds a single-use, expiring state to the app session, and exchanges the returned code server-side at `/api/v1/auth/keys`. The fixed callback derives from `APP_ORIGIN`. This produces an API key under OpenRouter's documented flow; it is not generic consumer OAuth for other providers. Cancellation/expiry requires starting again. No password or provider browser session is collected. Real redirect-flow testing remains pending.
 
 No consumer OAuth support is assumed for the other providers. Enterprise federation and provider-specific delegated integrations require their own implementations; they are not represented as working consumer sign-in here.
+
+## Local OpenAI-compatible servers
+
+When `ALLOW_LOCAL_MODELS=true` (enabled by default in the desktop app), choose **Local OpenAI-compatible (llama.cpp / LM Studio)** in AI connections and enter a loopback base URL such as `http://127.0.0.1:8080/v1` (or `llama-server`, LM Studio `:1234/v1`, vLLM, LiteLLM). An API key is optional. Non-loopback hosts, embedded credentials and query strings are rejected to preserve the SSRF boundary.
 
 ## Embeddings and costs
 

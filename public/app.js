@@ -1,4 +1,7 @@
 import { createGraph } from "./graph.js";
+import { translate } from "./ui/i18n.js";
+import { icon } from "./ui/icons.js";
+import { el, renderMarkdown } from "./ui/markdown.js";
 
 const $ = (selector) => document.querySelector(selector);
 const state = {
@@ -22,726 +25,7 @@ const state = {
 };
 // The Folio desktop app's update controls; null in a browser.
 const desktopUpdates = window.folioDesktop?.updates || null;
-const pt = {
-  Dashboard: "Visão geral",
-  "My notebooks": "Meus cadernos",
-  "Recent activity": "Atividade recente",
-  "Study sessions": "Sessões de estudo",
-  Flashcards: "Cartões",
-  Quizzes: "Questionários",
-  "Learning progress": "Progresso",
-  "AI connections": "Conexões de IA",
-  Settings: "Configurações",
-  "New notebook": "Novo caderno",
-  "Sign out": "Sair",
-  Study: "Estudo",
-  Account: "Conta",
-  "Change profile picture": "Alterar foto de perfil",
-  "Remove profile picture": "Remover foto de perfil",
-  "Choose a picture": "Escolher uma foto",
-  "Crop preview": "Prévia do recorte",
-  "Drag the picture or use arrow keys to move. Use + or − to zoom.":
-    "Arraste a foto ou use as setas para mover. Use + ou − para ajustar o zoom.",
-  "Blocked accounts": "Contas bloqueadas",
-  "Block account": "Bloquear conta",
-  Block: "Bloquear",
-  Unblock: "Desbloquear",
-  "Connected apps": "Aplicativos conectados",
-  "Turn off web links": "Desativar links da web",
-  "Turn on web links": "Ativar links da web",
-  "Connect an app": "Conectar um aplicativo",
-  "Customize notebook": "Personalizar caderno",
-  "Copy notebook": "Copiar caderno",
-  "Notebook activity": "Atividade do caderno",
-  Longer: "Mais longa",
-  Shorter: "Mais curta",
-  "Your learning, connected.": "Seu aprendizado, conectado.",
-  "A place to understand.": "Um lugar para compreender.",
-  "Create your account": "Crie sua conta",
-  "Welcome back": "Boas-vindas",
-  Name: "Nome",
-  Email: "E-mail",
-  Password: "Senha",
-  "Create account": "Criar conta",
-  "Sign in": "Entrar",
-  "Continue as guest": "Continuar como visitante",
-  Title: "Título",
-  Description: "Descrição",
-  Cancel: "Cancelar",
-  "Create notebook": "Criar caderno",
-  Sources: "Fontes",
-  Chat: "Conversa",
-  "Study studio": "Estúdio de estudos",
-  "Add sources": "Adicionar fontes",
-  "Add a note": "Adicionar nota",
-  "Your notebooks": "Seus cadernos",
-  "View all": "Ver todos",
-  Collections: "Coleções",
-  All: "Todos",
-  "New collection": "Nova coleção",
-  "Rename collection": "Renomear coleção",
-  "Delete collection": "Excluir coleção",
-  "Collection options": "Opções da coleção",
-  "Collection name": "Nome da coleção",
-  "Add to a collection": "Adicionar a uma coleção",
-  "No collections yet.": "Nenhuma coleção ainda.",
-  "The notebooks in this collection are kept.":
-    "Os cadernos desta coleção são mantidos.",
-  Done: "Concluir",
-  "Sort sources": "Ordenar fontes",
-  "Date added": "Data de adição",
-  Type: "Tipo",
-  "No topic": "Sem tópico",
-  "Set topic": "Definir tópico",
-  "Leave empty to remove the topic.": "Deixe vazio para remover o tópico.",
-  "Auto-label": "Rotular automaticamente",
-  "Sources labelled.": "Fontes rotuladas.",
-  "Good response": "Boa resposta",
-  "Bad response": "Resposta ruim",
-  Infographic: "Infográfico",
-  "The big picture on one page": "A visão geral em uma página",
-  "Key takeaway": "Ideia principal",
-  "Export HTML": "Exportar HTML",
-  "Open notebook": "Abrir caderno",
-  "No notebooks yet": "Nenhum caderno ainda",
-  "Cards due": "Cartões para revisar",
-  "Cards reviewed": "Cartões revisados",
-  "Quizzes completed": "Questionários concluídos",
-  "A little clarity, every day.": "Um pouco de clareza, todos os dias.",
-  "Ask, explore, understand.": "Pergunte, explore, compreenda.",
-  "Study guide": "Guia de estudo",
-  Quiz: "Questionário",
-  "Mind map": "Mapa mental",
-  "Data table": "Tabela de dados",
-  Note: "Nota",
-  "Saved resources": "Recursos salvos",
-  Generate: "Gerar",
-  Save: "Salvar",
-  Delete: "Excluir",
-  Export: "Exportar",
-  Download: "Baixar",
-  Close: "Fechar",
-  "Search sources": "Buscar fontes",
-  "Search notebooks": "Buscar cadernos",
-  Language: "Idioma",
-  "Interface language": "Idioma da interface",
-  "Folio version": "Versão do Folio",
-  "You are running Folio": "Você está usando o Folio",
-  "New update": "Nova atualização",
-  Updates: "Atualizações",
-  "Update automatically": "Atualizar automaticamente",
-  Yes: "Sim",
-  No: "Não",
-  "Folio downloads new versions by itself and installs them when you quit.":
-    "O Folio baixa as novas versões sozinho e as instala quando você o fecha.",
-  "Folio still checks for new versions. When one is out, a New update button appears in the top bar and you choose when to install it.":
-    "O Folio continua procurando novas versões. Quando sair uma, aparece o botão Nova atualização na barra superior e você escolhe quando instalar.",
-  "Updates work in the installed app. This copy runs from the source code.":
-    "As atualizações funcionam no aplicativo instalado. Esta cópia roda a partir do código-fonte.",
-  "This copy of Folio does not update itself. Download new versions from GitHub.":
-    "Esta cópia do Folio não se atualiza sozinha. Baixe as novas versões no GitHub.",
-  "Check for updates": "Procurar atualizações",
-  "Checking for updates…": "Procurando atualizações…",
-  "Folio is up to date.": "O Folio está atualizado.",
-  "View updates": "Ver atualizações",
-  "1 update can be installed.": "1 atualização pode ser instalada.",
-  "updates can be installed.": "atualizações podem ser instaladas.",
-  "will install when you quit Folio.":
-    "será instalado quando você fechar o Folio.",
-  Downloading: "Baixando",
-  "Downloading…": "Baixando…",
-  Install: "Instalar",
-  Latest: "Mais recente",
-  "No release notes.": "Sem notas da versão.",
-  "Installing closes Folio, puts the new version in place and opens it again. Your notebooks and settings are kept.":
-    "Instalar fecha o Folio, coloca a nova versão no lugar e o abre de novo. Seus cadernos e configurações são mantidos.",
-  "Installing the update. Folio will reopen.":
-    "Instalando a atualização. O Folio vai abrir de novo.",
-  "Folio is up to date. There is nothing to install.":
-    "O Folio está atualizado. Não há nada para instalar.",
-  "Explanation language": "Idioma das explicações",
-  Theme: "Tema",
-  Light: "Claro",
-  Dark: "Escuro",
-  "Teaching style": "Estilo de ensino",
-  "Notebook settings": "Configurações do caderno",
-  "Custom instructions": "Instruções personalizadas",
-  "Strict sources": "Somente fontes",
-  "Broader knowledge": "Conhecimento geral",
-  "Choose a model": "Escolha um modelo",
-  "Connect a provider": "Conectar um provedor",
-  Send: "Enviar",
-  "Try again": "Tentar novamente",
-  Processing: "Processando",
-  Ready: "Pronto",
-  Failed: "Falhou",
-  Queued: "Na fila",
-  Cancelled: "Cancelado",
-  "Select all": "Selecionar todas",
-  "Deselect all": "Desmarcar todas",
-  selected: "selecionadas",
-  "No saved resources yet.": "Nenhum recurso salvo ainda.",
-  Connect: "Conectar",
-  Provider: "Provedor",
-  "Connection name": "Nome da conexão",
-  "API key": "Chave de API",
-  "Connected providers": "Provedores conectados",
-  "Refresh models": "Atualizar modelos",
-  Disconnect: "Desconectar",
-  Models: "Modelos",
-  "Study preferences": "Preferências de estudo",
-  "Select a notebook": "Selecione um caderno",
-  "No activity yet.": "Nenhuma atividade ainda.",
-  "Reveal answer": "Revelar resposta",
-  Again: "Repetir",
-  Hard: "Difícil",
-  Good: "Bom",
-  Easy: "Fácil",
-  Next: "Próximo",
-  Shuffle: "Embaralhar",
-  "Question types": "Tipos de pergunta",
-  "Multiple choice": "Múltipla escolha",
-  "Multiple select": "Seleção múltipla",
-  "Fill in the blank": "Preencher a lacuna",
-  "Short answer": "Resposta curta",
-  "Select all that apply.": "Selecione todas as corretas.",
-  "Type your answer": "Digite sua resposta",
-  "Check answer": "Verificar resposta",
-  "Accepted answer": "Resposta aceita",
-  "Correct, chosen": "Correta, escolhida",
-  "Answer length": "Tamanho da resposta",
-  Short: "Curta",
-  Default: "Padrão",
-  Long: "Longa",
-  Glossary: "Glossário",
-  "Comparison document": "Documento de comparação",
-  "Briefing document, FAQ, timeline, glossary":
-    "Síntese, perguntas frequentes, linha do tempo, glossário",
-  "Learning overview": "Visão geral de aprendizagem",
-  "Study in four stages": "Estude em quatro etapas",
-  "stages ready": "etapas prontas",
-  Introduction: "Introdução",
-  "Visual explanation": "Explicação visual",
-  Assessment: "Avaliação",
-  "Read the study guide first.": "Leia primeiro o guia de estudo.",
-  "See the big picture on one page.": "Veja o panorama em uma página.",
-  "Recall the key ideas with flashcards.":
-    "Relembre as ideias principais com flashcards.",
-  "Test yourself and review your mistakes.": "Teste-se e revise seus erros.",
-  Open: "Abrir",
-  Create: "Criar",
-  "Study prompts": "Prompts de estudo",
-  "Pick a prompt to place it in the chat box. Edit it before you send.":
-    "Escolha um prompt para colocá-lo na caixa do chat. Edite antes de enviar.",
-  "Complete study guide": "Guia de estudo completo",
-  "Every section and definition, with a topic checklist.":
-    "Cada seção e definição, com uma lista de tópicos.",
-  "One concept at a time; you answer before it corrects.":
-    "Um conceito por vez; você responde antes da correção.",
-  "Tricky multiple choice, answers only at the end.":
-    "Múltipla escolha difícil, respostas só no final.",
-  "A table of look-alike ideas, then questions on them.":
-    "Uma tabela de ideias parecidas e perguntas sobre elas.",
-  "Tests every topic and sorts your mistakes by kind.":
-    "Testa todos os tópicos e classifica seus erros por tipo.",
-  "Personal tutor": "Tutor pessoal",
-  "Hard practice exam": "Simulado difícil",
-  "Confusing concepts": "Conceitos confusos",
-  "Final readiness check": "Verificação final de preparo",
-  "Using only my selected sources, write a complete, well-organized study guide. Cover every major section, definition, distinction, process, formula and example that an exam could ask about. Keep the sources' exact technical terms, cite the sources, and finish with a checklist of the topics covered.":
-    "Usando apenas as fontes selecionadas, escreva um guia de estudo completo e bem organizado. Cubra cada seção, definição, distinção, processo, fórmula e exemplo que uma prova possa cobrar. Mantenha os termos técnicos exatos das fontes, cite as fontes e termine com uma lista dos tópicos cobertos.",
-  "Act as an expert tutor preparing me for an exam. Teach the selected material one concept at a time, from clear explanations to harder applications. Ask me a question after each concept and wait for my attempt before you correct it. Explain my mistakes with citations.":
-    "Aja como um tutor especialista me preparando para uma prova. Ensine o material selecionado um conceito por vez, de explicações claras a aplicações mais difíceis. Faça uma pergunta após cada conceito e espere minha tentativa antes de corrigir. Explique meus erros com citações.",
-  "Give me a challenging multiple-choice practice exam on my selected sources: definitions, comparisons, applications and common misconceptions, with plausible wrong options. Ask the questions without revealing the answers. When I finish, give the answers, explanations and the topics I should review.":
-    "Faça um simulado difícil de múltipla escolha sobre as fontes selecionadas: definições, comparações, aplicações e equívocos comuns, com alternativas erradas plausíveis. Faça as perguntas sem revelar as respostas. Quando eu terminar, dê as respostas, as explicações e os tópicos que devo revisar.",
-  "Find the concepts in the selected sources that students most often confuse: similar definitions, competing theories, close dates, or formulas with similar uses. Make a comparison table of the exact differences, then give me practice questions that tell them apart.":
-    "Encontre nas fontes selecionadas os conceitos que os estudantes mais confundem: definições parecidas, teorias concorrentes, datas próximas ou fórmulas de uso semelhante. Faça uma tabela comparando as diferenças exatas e depois me dê perguntas para distingui-los.",
-  "Check whether I know this material well enough for an exam. Test me on a balanced selection of topics from all selected sources, one question at a time. After my answers, sort my mistakes into knowledge gaps, misunderstandings, application errors and careless errors, and recommend topics and source sections to review.":
-    "Verifique se eu sei este material bem o suficiente para uma prova. Teste-me com uma seleção equilibrada de tópicos de todas as fontes selecionadas, uma pergunta por vez. Depois das respostas, classifique meus erros em lacunas de conhecimento, mal-entendidos, erros de aplicação e descuidos, e recomende tópicos e trechos das fontes para revisar.",
-  "Edit card": "Editar cartão",
-  "Add card": "Adicionar cartão",
-  Front: "Frente",
-  Back: "Verso",
-  "Flag for correction": "Sinalizar para corrigir",
-  "Submit quiz": "Enviar respostas",
-  "Retake quiz": "Refazer questionário",
-  "Review mistakes": "Revisar erros",
-  "Review topics": "Tópicos para revisar",
-  Correct: "Correto",
-  Incorrect: "Incorreto",
-  "No answer": "Sem resposta",
-  "Show hint": "Mostrar dica",
-  "Focus (optional)": "Foco (opcional)",
-  "Number of items": "Quantidade de itens",
-  Difficulty: "Dificuldade",
-  "Source passages": "Trechos das fontes",
-  "Connection removed.": "Conexão removida.",
-  "Saved.": "Salvo.",
-  "Notebook created.": "Caderno criado.",
-  "Upload queued.": "Envio na fila.",
-  "Generate from sources": "Gerar a partir das fontes",
-  Source: "Fonte",
-  Page: "Página",
-  Section: "Seção",
-  Edit: "Editar",
-  "Text / Markdown": "Texto / Markdown",
-  "Save note": "Salvar nota",
-  "Export notebook": "Exportar caderno",
-  "Delete notebook": "Excluir caderno",
-  "Progress comes from practice.": "O progresso vem da prática.",
-  "Your data": "Seus dados",
-  "Delete account and data": "Excluir conta e dados",
-  "Cancel generation": "Cancelar geração",
-  Regenerate: "Gerar novamente",
-  "Save as note": "Salvar como nota",
-  Copy: "Copiar",
-  "Semantic indexing": "Indexação semântica",
-  "Enable hybrid retrieval": "Ativar busca híbrida",
-  "Index selected sources": "Indexar fontes selecionadas",
-  "Embedding model": "Modelo de embeddings",
-  Optional: "Opcional",
-  "Download original": "Baixar original",
-  Cards: "Cartões",
-  "Due now": "Para revisar agora",
-  "All cards": "Todos os cartões",
-  "No cards are due.": "Nenhum cartão para revisar agora.",
-  "Study session complete": "Sessão de estudo concluída",
-  "Review saved.": "Revisão salva.",
-  "Choose a source to inspect.": "Escolha uma fonte para consultar.",
-  Question: "Pergunta",
-  "Source-grounded": "Baseado nas fontes",
-  "Sources stay with your notebook when you switch models.":
-    "As fontes permanecem no caderno ao trocar de modelo.",
-  "Use a unique password of at least 12 characters.":
-    "Use uma senha única com pelo menos 12 caracteres.",
-  "Your provider password is never requested. API billing may be separate from chat subscriptions.":
-    "Nunca pedimos a senha do provedor. A cobrança da API pode ser separada da assinatura de chat.",
-  "No provider connected.": "Nenhum provedor conectado.",
-  "Connect an authorized provider to generate study resources.":
-    "Conecte um provedor autorizado para gerar recursos de estudo.",
-  "Working…": "Processando…",
-  "No practice recorded yet.": "Nenhuma prática registrada ainda.",
-  "Load a sample source": "Carregar uma fonte de exemplo",
-  "Import notes, a chapter, or a worksheet to begin.":
-    "Importe notas, um capítulo ou uma atividade para começar.",
-  "Add PDF, Word, PowerPoint, EPUB, TXT, Markdown or CSV files (10 MB each).":
-    "Adicione PDF, Word, PowerPoint, EPUB, TXT, Markdown ou CSV (10 MB cada).",
-  "Your material is sent only to the provider you select.":
-    "Seu material é enviado apenas ao provedor selecionado.",
-  "Markdown content": "Conteúdo Markdown",
-  "Paste source text": "Colar texto de uma fonte",
-  "Suggest questions": "Sugerir perguntas",
-  "Refresh questions": "Atualizar perguntas",
-  "Questions ready.": "Perguntas prontas.",
-  "Add from the web": "Adicionar da web",
-  "Web address": "Endereço da web",
-  "Add web page": "Adicionar página da web",
-  "Enter a web address first.": "Digite um endereço da web primeiro.",
-  "Paste a public article, file, YouTube video or Reddit link. Folio reads YouTube transcripts and public Reddit posts and comments.":
-    "Cole um artigo público, arquivo, vídeo do YouTube ou link do Reddit. O Folio lê transcrições do YouTube e publicações e comentários públicos do Reddit.",
-  "Web page, PDF, YouTube or Reddit link":
-    "Página da web, PDF ou link do YouTube ou Reddit",
-  "Search Reddit": "Pesquisar no Reddit",
-  "Search terms": "Termos de pesquisa",
-  "Subreddit (optional)": "Subreddit (opcional)",
-  "Add Reddit results": "Adicionar resultados do Reddit",
-  "Connect Google Drive": "Conectar o Google Drive",
-  "Disconnect Google Drive": "Desconectar o Google Drive",
-  "Check connection": "Verificar conexão",
-  "Open Google sign-in": "Abrir login do Google",
-  "Google Drive connected.": "Google Drive conectado.",
-  "Google Drive disconnected.": "Google Drive desconectado.",
-  "New document title": "Título do novo documento",
-  "Or paste a Google Docs link to edit":
-    "Ou cole o link do Google Docs para editar",
-  "Exact text to replace (leave blank to append)":
-    "Texto exato a substituir (deixe em branco para acrescentar)",
-  "Instructions for the draft": "Instruções para o rascunho",
-  "Generate Drive draft": "Gerar rascunho para o Drive",
-  "Review Drive draft": "Revisar rascunho para o Drive",
-  "Save to Google Drive": "Salvar no Google Drive",
-  "Saved to Google Drive": "Salvo no Google Drive",
-  "Open Google Doc": "Abrir no Google Docs",
-  "Add text as source": "Adicionar texto como fonte",
-  "Search resources": "Buscar recursos",
-  "Manual deck": "Baralho manual",
-  "Create deck": "Criar baralho",
-  "Import CSV": "Importar CSV",
-  "Export CSV": "Exportar CSV",
-  Zoom: "Zoom",
-  "Rename node": "Renomear nó",
-  "Add child": "Adicionar filho",
-  "Delete branch": "Excluir ramo",
-  "Explore this topic": "Explorar este tópico",
-  "Sign in to Folio": "Entrar no Folio",
-  "Already have an account?": "Já tem uma conta?",
-  "New here?": "Primeira visita?",
-  "Create a free account": "Criar uma conta",
-  "Data is saved on this server. Guest access depends on this browser session.":
-    "Os dados ficam neste servidor. O acesso de visitante depende da sessão deste navegador.",
-  "Turn your sources into understanding. Ask a question, connect the ideas, and follow the evidence.":
-    "Transforme suas fontes em conhecimento. Faça uma pergunta, conecte as ideias e acompanhe as evidências.",
-  "The ideas that matter": "As ideias essenciais",
-  "Make it memorable": "Para lembrar melhor",
-  "Put yourself to the test": "Teste seu conhecimento",
-  "Connect the dots": "Conecte as ideias",
-  "See it side by side": "Compare lado a lado",
-  "A space for your thoughts": "Um espaço para suas ideias",
-  "Your ideas take shape here.": "Suas ideias ganham forma aqui.",
-  "Create a study tool above. Everything you save stays in this notebook.":
-    "Crie uma ferramenta de estudo acima. Tudo que você salvar fica neste caderno.",
-  "Summarize the main ideas": "Resuma as ideias principais",
-  "Explain a difficult concept step by step":
-    "Explique um conceito difícil passo a passo",
-  "Compare the key concepts": "Compare os conceitos principais",
-  Reports: "Relatórios",
-  "Briefing document": "Documento de síntese",
-  FAQ: "Perguntas frequentes",
-  Timeline: "Linha do tempo",
-  "Report format": "Formato do relatório",
-  "Slide deck": "Apresentação",
-  "Present the key ideas": "Apresente as ideias principais",
-  "Choose a format for your sources": "Escolha um formato para suas fontes",
-  "Convert to source": "Converter em fonte",
-  "A separate copy is added to Sources. Later edits to this note will not update the copy.":
-    "Uma cópia separada será adicionada às fontes. Edições posteriores desta nota não atualizarão a cópia.",
-  "Search in source": "Buscar nesta fonte",
-  "No matching passages.": "Nenhum trecho encontrado.",
-  "Ask about this source": "Perguntar sobre esta fonte",
-  "Summarize this source": "Resumir esta fonte",
-  "Only this source will be selected for your next question.":
-    "Somente esta fonte será selecionada para a próxima pergunta.",
-  "Hide sources": "Ocultar fontes",
-  "Show sources": "Mostrar fontes",
-  "Hide studio": "Ocultar estúdio",
-  "Show studio": "Mostrar estúdio",
-  "Notebook overview": "Visão geral do caderno",
-  "Create an overview": "Criar uma visão geral",
-  "Search saved resources": "Buscar recursos salvos",
-  "No matching resources.": "Nenhum recurso encontrado.",
-  "Speaker notes": "Notas do apresentador",
-  Previous: "Anterior",
-  "Download slides": "Baixar apresentação",
-  "Your AI provider": "Seu provedor de IA",
-  source: "fonte",
-  sources: "fontes",
-  Studio: "Estúdio",
-  "Just now": "Agora mesmo",
-  "Recent notebooks": "Cadernos recentes",
-  "Your study": "Seus estudos",
-  "Create new notebook": "Criar novo caderno",
-  "No matching notebooks.": "Nenhum caderno encontrado.",
-  "Sort notebooks": "Ordenar cadernos",
-  "Most recent": "Mais recentes",
-  "Most sources": "Mais fontes",
-  "Grid view": "Grade",
-  "List view": "Lista",
-  Icon: "Ícone",
-  "Change icon": "Alterar ícone",
-  Rename: "Renomear",
-  "Rename notebook": "Renomear caderno",
-  "Rename source": "Renomear fonte",
-  "Notebook options": "Opções do caderno",
-  "Source options": "Opções da fonte",
-  "Resource options": "Opções do recurso",
-  "Chat options": "Opções da conversa",
-  "Configure chat": "Configurar conversa",
-  "Remove source": "Remover fonte",
-  "Select all sources": "Selecionar todas as fontes",
-  "No matching sources.": "Nenhuma fonte encontrada.",
-  "Saved sources will appear here": "As fontes salvas aparecerão aqui",
-  "Click Add sources to upload PDFs, Word documents, text, Markdown or CSV files.":
-    "Clique em Adicionar fontes para enviar PDFs, documentos do Word, texto, Markdown ou CSV.",
-  "Ask a question or create something…": "Faça uma pergunta ou crie algo…",
-  "Upload a source to get started": "Envie uma fonte para começar",
-  "Let’s start your notebook…": "Vamos começar seu caderno…",
-  "This is your blank canvas to understand, create, or make progress on something new. Add your own sources to get started.":
-    "Esta é sua tela em branco para compreender, criar ou avançar em algo novo. Adicione suas fontes para começar.",
-  "What would you like this notebook to help you do?":
-    "Como este caderno pode ajudar você?",
-  "Upload a file": "Enviar um arquivo",
-  "Connect an AI provider": "Conectar um provedor de IA",
-  "Create an overview, then pin the answer as this notebook’s summary.":
-    "Crie uma visão geral e fixe a resposta como resumo deste caderno.",
-  "Edit summary": "Editar resumo",
-  "Write a summary": "Escrever um resumo",
-  "Notebook summary": "Resumo do caderno",
-  Summary: "Resumo",
-  "Add note": "Adicionar nota",
-  "Audio overview": "Resumo em áudio",
-  "Briefing doc": "Documento de síntese",
-  "Suggested questions": "Perguntas sugeridas",
-  "Explain that more simply": "Explique de forma mais simples",
-  "Give me a concrete example": "Dê um exemplo concreto",
-  "Quiz me on this": "Faça perguntas sobre isso",
-  "What should I review next?": "O que devo revisar agora?",
-  "Save to note": "Salvar em nota",
-  "Use as notebook summary": "Usar como resumo do caderno",
-  "Save chat as note": "Salvar conversa como nota",
-  "Download chat": "Baixar conversa",
-  "Clear chat history": "Limpar histórico da conversa",
-  "Studio output will be saved here.":
-    "Os resultados do estúdio serão salvos aqui.",
-  "After adding sources, click to create an audio overview, study guide, mind map and more!":
-    "Depois de adicionar fontes, crie um resumo em áudio, guia de estudo, mapa mental e muito mais!",
-  "Folio can be inaccurate; please double-check its responses.":
-    "O Folio pode cometer erros; confira as respostas.",
-  "Account menu": "Menu da conta",
-  "Notebook title": "Título do caderno",
-  "Folio home": "Início do Folio",
-  "Audio format": "Formato do áudio",
-  "Deep dive": "Análise aprofundada",
-  Brief: "Breve",
-  Critique: "Crítica",
-  Debate: "Debate",
-  Play: "Reproduzir",
-  Pause: "Pausar",
-  Resume: "Continuar",
-  Restart: "Reiniciar",
-  Speed: "Velocidade",
-  Voice: "Voz",
-  "Download transcript": "Baixar transcrição",
-  "Knowledge graph": "Grafo de conhecimento",
-  "Graph view": "Visualização em grafo",
-  Graph: "Grafo",
-  "All notebooks": "Todos os cadernos",
-  "Graph scope": "Escopo do grafo",
-  "See how your sources, saved resources and topics connect.":
-    "Veja como suas fontes, recursos salvos e tópicos se conectam.",
-  "Search the graph": "Buscar no grafo",
-  Notebooks: "Cadernos",
-  Notebook: "Caderno",
-  Resources: "Recursos",
-  Topics: "Tópicos",
-  Topic: "Tópico",
-  Connections: "Conexões",
-  "No connections yet.": "Ainda sem conexões.",
-  "Open source": "Abrir fonte",
-  "Open resource": "Abrir recurso",
-  "Zoom in": "Aproximar",
-  "Zoom out": "Afastar",
-  "Fit to view": "Ajustar à tela",
-  node: "item",
-  nodes: "itens",
-  link: "ligação",
-  links: "ligações",
-  "Nothing to map yet.": "Nada para mapear ainda.",
-  "Create a notebook and add sources to see how your material connects.":
-    "Crie um caderno e adicione fontes para ver como seu material se conecta.",
-  "Graph unavailable.": "Grafo indisponível.",
-  "This notebook could not be loaded.":
-    "Não foi possível carregar este caderno.",
-  "Drag to move · scroll to zoom · double-click to open":
-    "Arraste para mover · role para ampliar · clique duas vezes para abrir",
-  "Add sources and create study resources to grow this graph.":
-    "Adicione fontes e crie recursos de estudo para expandir este grafo.",
-  "Knowledge graph. Drag to move, scroll to zoom, select an item to see its connections.":
-    "Grafo de conhecimento. Arraste para mover, role para ampliar e selecione um item para ver suas conexões.",
-  Effort: "Esforço",
-  "Reasoning effort": "Esforço de raciocínio",
-  "Folio picks the effort for each task":
-    "O Folio escolhe o esforço para cada tarefa",
-  "Quick answers, fewest tokens": "Respostas rápidas, menos tokens",
-  "Balanced depth and cost": "Equilíbrio entre profundidade e custo",
-  "Deeper reasoning": "Raciocínio mais profundo",
-  "Very thorough, slower": "Muito detalhado, mais lento",
-  "Maximum reasoning, most tokens": "Raciocínio máximo, mais tokens",
-  "Let Folio choose": "Deixar o Folio escolher",
-  "Reset to recommended": "Voltar ao recomendado",
-  "Applies to reasoning models; others ignore it.":
-    "Vale para modelos de raciocínio; os demais ignoram.",
-  Use: "Usar",
-  "Entire notebook": "Caderno inteiro",
-  "Selected sources": "Fontes selecionadas",
-  Medium: "Médio",
-  Adaptive: "Adaptativo",
-  "Adaptive targets your weak concepts.":
-    "O modo adaptativo prioriza os conceitos em que você mais erra.",
-  Definitions: "Definições",
-  "Key concepts": "Conceitos-chave",
-  "Questions & answers": "Perguntas e respostas",
-  "Exam preparation": "Preparação para prova",
-  Mixed: "Misto",
-  "Spaced repetition": "Repetição espaçada",
-  "Schedule each card for review with FSRS.":
-    "Agenda a revisão de cada cartão com o FSRS.",
-  "Include explanations": "Incluir explicações",
-  "Add a short explanation to every card.":
-    "Adiciona uma explicação curta a cada cartão.",
-  "Based on deck:": "Baseado no baralho:",
-  "Questions come from this deck's cards.":
-    "As perguntas vêm dos cartões deste baralho.",
-  "Number of cards": "Quantidade de cartões",
-  "Number of questions": "Quantidade de perguntas",
-  Custom: "Personalizado",
-  "Custom instructions (optional)": "Instruções personalizadas (opcional)",
-  Focus: "Foco",
-  "Regenerating…": "Gerando novamente…",
-  Progress: "Progresso",
-  Explain: "Explicar",
-  "Study mode": "Modo de estudo",
-  Due: "Para revisar",
-  Missed: "Errados",
-  "Card {n} of {total}": "Cartão {n} de {total}",
-  Answer: "Resposta",
-  "Press Space to flip": "Pressione Espaço para virar",
-  Flagged: "Sinalizado",
-  "Tap to flip": "Toque para virar",
-  "Study again": "Estudar de novo",
-  "Know it": "Já sei",
-  min: "min",
-  h: "h",
-  d: "d",
-  mo: "m",
-  y: "a",
-  "This deck has no cards yet.": "Este baralho ainda não tem cartões.",
-  "Add a card or import a CSV to start.":
-    "Adicione um cartão ou importe um CSV para começar.",
-  "No missed cards.": "Nenhum cartão errado.",
-  "Study all cards": "Estudar todos os cartões",
-  "Review missed cards": "Revisar cartões errados",
-  "Make a quiz from this deck": "Criar um questionário deste baralho",
-  "Open the source to read this passage.":
-    "Abra a fonte para ler esta passagem.",
-  "Why this answer is correct": "Por que esta resposta está correta",
-  "Detailed understanding": "Compreensão detalhada",
-  "Simple explanation": "Explicação simples",
-  "Practical example": "Exemplo prático",
-  "Source reference": "Referência da fonte",
-  "No source passage was cited.": "Nenhuma passagem da fonte foi citada.",
-  "Add as a new card": "Adicionar como novo cartão",
-  "Ask Folio AI": "Perguntar ao Folio AI",
-  "Ask a follow-up question": "Faça uma pergunta de acompanhamento",
-  "Explaining…": "Explicando…",
-  "Instructions (optional)": "Instruções (opcional)",
-  "Folio AI rewrites this card from your sources. Your review history is kept.":
-    "O Folio AI reescreve este cartão a partir das suas fontes. Seu histórico de revisão é mantido.",
-  "Delete this card?": "Excluir este cartão?",
-  Flag: "Sinalizar",
-  Unflag: "Remover sinalização",
-  "Due + new": "Para revisar + novos",
-  New: "Novos",
-  Notes: "Notas",
-  "Use note": "Usar a nota",
-  More: "Mais",
-  Practice: "Praticar",
-  "Focus on": "Foco em",
-  "Hint (optional)": "Dica (opcional)",
-  "Explanation (optional)": "Explicação (opcional)",
-  "Make flashcards from missed answers":
-    "Criar cartões a partir das respostas erradas",
-  "Flashcards created from your missed answers.":
-    "Cartões criados a partir das suas respostas erradas.",
-  "Weak concepts": "Conceitos fracos",
-  "No weak concepts yet.": "Nenhum conceito fraco ainda.",
-  "Card added.": "Cartão adicionado.",
-  "Card regenerated.": "Cartão gerado novamente.",
-  "Card updated.": "Cartão atualizado.",
-  "Card flagged.": "Cartão sinalizado.",
-  "Flag removed.": "Sinalização removida.",
-};
-const t = (text) => (state.locale === "pt-BR" ? pt[text] || text : text);
-const paths = {
-  book: "M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4z M20 4h-4a3 3 0 0 0-3 3v14a4 4 0 0 1 4-2h3z",
-  home: "M3 10 12 3l9 7v11h-6v-7H9v7H3z",
-  grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
-  clock: "M12 8v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
-  cards: "M7 3h14v15H7z M3 7v14h14",
-  quiz: "M8 3h12v18H4V3h4 M8 3V1h8v4H8z M8 10h8 M8 15h5",
-  chart: "M4 3v17h17 M8 15v-4 M13 15V7 M18 15V4",
-  plug: "M8 3v5 M16 3v5 M6 8h12v3a6 6 0 0 1-12 0z M12 17v5",
-  settings:
-    "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M9 2h6l1 4 4 1 2 5-3 3v4l-5 3-3-3H7l-5-5 3-3V7z",
-  plus: "M12 5v14 M5 12h14",
-  close: "M6 6l12 12 M18 6 6 18",
-  arrow: "M5 12h14 M14 6l6 6-6 6",
-  chevron: "M9 5l7 7-7 7",
-  file: "M5 2h9l5 5v15H5z M14 2v6h5 M8 12h8 M8 16h6",
-  upload: "M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5",
-  spark: "M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z",
-  map: "M12 3v7 M5 14v6 M19 14v6 M12 10H5v4 M12 10h7v4 M9 2h6v4H9z M2 19h6v4H2z M16 19h6v4h-6z",
-  table: "M3 3h18v18H3z M3 9h18 M9 3v18 M3 15h18",
-  note: "M5 3h14v14l-5 5H5z M14 22v-5h5 M8 8h8 M8 12h6",
-  trash: "M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7",
-  edit: "M4 17 17 4l3 3L7 20l-4 1z M14 7l3 3",
-  download: "M12 3v13 M7 11l5 5 5-5 M4 17v4h16v-4",
-  check: "M4 12l5 5L20 6",
-  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 1v3 M12 20v3 M1 12h3 M20 12h3 M4 4l2 2 M18 18l2 2 M4 20l2-2 M18 6l2-2",
-  logout: "M9 3H3v18h6 M10 12h12 M17 7l5 5-5 5",
-  search: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6",
-  copy: "M8 8h13v13H8z M16 8V3H3v13h5",
-  slides: "M3 4h18v13H3z M12 17v5 M7 22h10 M7 8h10 M7 12h6",
-  more: "M12 5.5h.01 M12 12h.01 M12 18.5h.01",
-  panelLeft: "M4 4h16v16H4z M9.5 4v16",
-  panelRight: "M4 4h16v16H4z M14.5 4v16",
-  audio: "M4 10v4 M8 7v10 M12 4v16 M16 8v8 M20 10.5v3",
-  play: "M8 5.5v13l10.5-6.5z",
-  pause: "M8 5h3v14H8z M14 5h3v14h-3z",
-  send: "M12 19V5 M6 11l6-6 6 6",
-  sliders: "M4 7h9 M17 7h3 M15 5v4 M4 17h3 M11 17h9 M9 15v4",
-  list: "M9 6h11 M9 12h11 M9 18h11 M4.5 6h.01 M4.5 12h.01 M4.5 18h.01",
-  smile:
-    "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M8 14a5 5 0 0 0 8 0 M9 9h.01 M15 9h.01",
-  pin: "M9 3h6l-1 6 4 4H6l4-4z M12 13v8",
-  refresh: "M20 11a8 8 0 1 0-2.3 5.7 M20 4v7h-7",
-  bolt: "M13 2 4 14h7l-1 8 9-12h-7z",
-  wand: "M4 20 15 9 M14 4v3 M18 6l-2 2 M20 10h-3 M11 6H8 M15 9l-1-1",
-  users:
-    "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M2 21v-1a6 6 0 0 1 12 0v1 M16 3.5a4 4 0 0 1 0 7 M22 21v-1a6 6 0 0 0-4-5.6",
-  share:
-    "M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M8.6 13.5l6.8 4 M15.4 6.5l-6.8 4",
-  heart:
-    "M12 20s-8-5-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15 12 20 12 20z",
-  globe:
-    "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M2 12h20 M12 2a15 15 0 0 1 0 20 M12 2a15 15 0 0 0 0 20",
-  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
-  graph:
-    "M6 8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5 M18.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5 M11 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5 M8.4 6.4l7.6.8 M7 8.3l3 7.9 M17.2 9.7l-4.8 6.9",
-  minus: "M5 12h14",
-  fit: "M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5",
-  thumbUp:
-    "M7 11v9H4v-9z M7 11l4-7a2 2 0 0 1 2 2v4h5a2 2 0 0 1 2 2.3l-1 6A2 2 0 0 1 17 20H7",
-  thumbDown:
-    "M7 13V4H4v9z M7 13l4 7a2 2 0 0 0 2-2v-4h5a2 2 0 0 0 2-2.3l-1-6A2 2 0 0 0 17 4H7",
-  folder:
-    "M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z",
-  tag: "M3 4h8l10 10-7 7L4 11z M7.5 8h.01",
-  shuffle: "M16 3h5v5 M4 20 21 3 M21 16v5h-5 M15 15l6 6 M4 4l5 5",
-  flag: "M5 21V4 M5 4h13l-2.5 4.5L18 13H5",
-  help: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M9.6 9.2a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9 M12 17h.01",
-  gear: "M9 2h6l.5 3 1.5.9 2.5-.8 3 5.2-1.9 1.7v1.8l1.9 1.7-3 5.2-2.5-.8-1.5.9L15 23H9l-.5-2.7-1.5-.9-2.5.8-3-5.2 1.9-1.7v-1.8L1.5 10.3l3-5.2 2.5.8 1.5-.9z M12 9a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7",
-  keyboard: "M3 6h18v12H3z M7 10h.01 M11 10h.01 M15 10h.01 M8 14h8",
-};
-function icon(name) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("class", "icon");
-  svg.setAttribute("aria-hidden", "true");
-  const p = document.createElementNS(svg.namespaceURI, "path");
-  p.setAttribute("d", paths[name] || paths.book);
-  svg.append(p);
-  return svg;
-}
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value == null) continue;
-    if (key.startsWith("on"))
-      node.addEventListener(key.slice(2).toLowerCase(), value);
-    else if (key === "class") node.className = value;
-    else if (key === "checked" || key === "disabled" || key === "selected")
-      node[key] = value;
-    else if (key === "value") node.value = value;
-    else node.setAttribute(key, String(value));
-  }
-  for (const child of children.flat(Infinity)) {
-    if (child !== null && child !== undefined && child !== false)
-      node.append(
-        child instanceof Node ? child : document.createTextNode(String(child)),
-      );
-  }
-  return node;
-}
+const t = (text) => translate(state.locale, text);
 const button = (label, action, variant = "", glyph) =>
   el(
     "button",
@@ -868,102 +152,8 @@ function empty(title, text, control, glyph = "book") {
     control,
   );
 }
-function inline(text, citations = []) {
-  const nodes = [];
-  // ==text== is a key-point highlight the tutor marks for the learner.
-  const pattern =
-    /(\[\d+\]|==[^=\n]+==|\*\*[^*]+\*\*|`[^`]+`|(?<![\w*])\*[^*\s][^*]*\*(?![\w*])|(?<!\w)_[^_\s][^_]*_(?!\w))/g;
-  let last = 0;
-  for (const match of text.matchAll(pattern)) {
-    nodes.push(text.slice(last, match.index));
-    const value = match[0];
-    if (value.startsWith("[")) {
-      const id = Number(value.slice(1, -1)),
-        cite = citations.find((c) => c.id === id);
-      nodes.push(
-        cite
-          ? el(
-              "button",
-              {
-                class: "citation",
-                type: "button",
-                title: cite.title,
-                onClick: () => citationModal(cite),
-              },
-              id,
-            )
-          : value,
-      );
-    } else if (value.startsWith("`"))
-      nodes.push(el("code", {}, value.slice(1, -1)));
-    else if (value.startsWith("=="))
-      nodes.push(
-        el(
-          "mark",
-          { class: "key-point" },
-          ...inline(value.slice(2, -2), citations),
-        ),
-      );
-    else if (value.startsWith("**"))
-      nodes.push(el("strong", {}, ...inline(value.slice(2, -2), citations)));
-    else nodes.push(el("em", {}, ...inline(value.slice(1, -1), citations)));
-    last = match.index + value.length;
-  }
-  nodes.push(text.slice(last));
-  return nodes;
-}
-function markdown(text, citations = []) {
-  const out = el("div", { class: "prose" });
-  let code = null,
-    list = null;
-  for (const line of text.split("\n")) {
-    if (line.startsWith("```")) {
-      if (code) {
-        out.append(el("pre", {}, el("code", {}, code.join("\n"))));
-        code = null;
-      } else code = [];
-      continue;
-    }
-    if (code) {
-      code.push(line);
-      continue;
-    }
-    if (!line.trim()) {
-      list = null;
-      continue;
-    }
-    const heading = line.match(/^(#{1,6})\s+(.*)/);
-    const item = line.match(/^\s*([-*•]|\d+[.)])\s+(.*)/);
-    const quote = line.match(/^>\s?(.*)/);
-    if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
-      list = null;
-      out.append(el("hr"));
-    } else if (item) {
-      const tag = /\d/.test(item[1]) ? "ol" : "ul";
-      if (!list || list.tagName.toLowerCase() !== tag) {
-        list = el(tag);
-        out.append(list);
-      }
-      list.append(el("li", {}, ...inline(item[2], citations)));
-    } else if (quote) {
-      list = null;
-      out.append(
-        el("blockquote", { class: "callout" }, ...inline(quote[1], citations)),
-      );
-    } else {
-      list = null;
-      out.append(
-        el(
-          heading ? (heading[1].length <= 2 ? "h2" : "h3") : "p",
-          {},
-          ...inline(heading ? heading[2] : line, citations),
-        ),
-      );
-    }
-  }
-  if (code) out.append(el("pre", {}, code.join("\n")));
-  return out;
-}
+const markdown = (text, citations = []) =>
+  renderMarkdown(text, citations, citationModal);
 function citationModal(cite) {
   modal(
     cite.title,
@@ -1748,6 +938,13 @@ function connectionsView() {
       maxlength: 2000,
       placeholder: "Official API key",
     }),
+    baseUrl = el("input", {
+      type: "url",
+      maxlength: 500,
+      placeholder: "http://127.0.0.1:8080/v1",
+      value: "http://127.0.0.1:8080/v1",
+    }),
+    baseUrlWrap = el("div", { class: "span", hidden: true }, field("Server URL", baseUrl)),
     status = el("div"),
     submit = el(
       "button",
@@ -1784,23 +981,32 @@ function connectionsView() {
   const update = () => {
     const p = state.providers.find((p) => p.id === provider.value);
     help.href = p.docs;
+    const isCustomLocal = Boolean(p?.customUrl);
+    baseUrlWrap.hidden = !isCustomLocal;
+    baseUrl.required = isCustomLocal;
+    if (isCustomLocal && !baseUrl.value && p.defaultBaseUrl)
+      baseUrl.value = p.defaultBaseUrl;
     const noKey = Boolean(p?.keyless);
     key.required = !noKey;
-    key.disabled = noKey;
+    key.disabled = noKey && !isCustomLocal;
     key.placeholder =
       p?.signin === "cli"
         ? "No key needed: use Sign in"
         : provider.value === "ollama"
           ? "No key needed for local Ollama"
-          : "Official API key";
+          : isCustomLocal
+            ? t("API key (optional for local server)")
+            : "Official API key";
     help.textContent =
       provider.value === "codex"
         ? "Uses the ChatGPT account signed in to Codex CLI on this computer. Plan usage limits apply."
         : provider.value === "claude"
           ? "Uses the Claude account signed in to Claude Code on this computer. Plan usage limits apply."
           : provider.value === "ollama"
-          ? "Install the free Ollama app, keep it running, then connect. You can download models from Folio afterwards."
-          : "Get an official API key";
+            ? "Install the free Ollama app, keep it running, then connect. You can download models from Folio afterwards."
+            : isCustomLocal
+              ? "Connect to a local OpenAI-compatible server on this computer (llama-server, LM Studio, vLLM, LiteLLM). Loopback addresses only."
+              : "Get an official API key";
   };
   provider.addEventListener("change", update);
   update();
@@ -1819,6 +1025,7 @@ function connectionsView() {
               provider: provider.value,
               label: label.value,
               key: key.disabled ? "" : key.value,
+              ...(baseUrlWrap.hidden ? {} : { baseUrl: baseUrl.value }),
             },
           });
           key.value = "";
@@ -1841,6 +1048,7 @@ function connectionsView() {
         signIn,
       ),
       field("Connection name", label),
+      baseUrlWrap,
       el("div", { class: "span" }, field("API key", key)),
     ),
     help,
@@ -5214,9 +4422,11 @@ async function sendMessage(
   let selection;
   try {
     selection = aiSelection();
-    // A YouTube or Reddit link can supply its own evidence.
+    // Broader-knowledge mode can answer without sources; YouTube/Reddit links can supply their own.
+    const sourceFreeBroad = mode === "broad" && !selection.sourceIds.length;
     if (
       !selection.sourceIds.length &&
+      !sourceFreeBroad &&
       (!useWeb ||
         !/youtu\.?be|https?:\/\/(?:[a-z]+\.)?(?:reddit\.com|redd\.it)(?=[/:\s]|$)|^reddit(?:\/[a-z0-9_]+)?:/i.test(
           message.trim(),
@@ -5236,10 +4446,14 @@ async function sendMessage(
   $("#chat-welcome")?.remove();
   const list = $("#messages");
   list.append(el("article", { class: "message user" }, message));
+  let statusLabel =
+    mode === "broad" && !selection.sourceIds.length
+      ? t("Answering without sources…")
+      : t("Working…");
   const output = el(
     "article",
     { class: "message assistant" },
-    busy("Working…"),
+    busy(statusLabel),
   );
   list.append(output);
   output.scrollIntoView({ block: "end" });
@@ -5250,7 +4464,21 @@ async function sendMessage(
   );
   output.append(cancel);
   let responseText = "",
-    done = false;
+    done = false,
+    renderTimer = null;
+  const paintStream = () => {
+    renderTimer = null;
+    output.replaceChildren(
+      el(
+        "div",
+        { class: "message-meta" },
+        icon("spark"),
+        "Folio / " + statusLabel,
+      ),
+      markdown(responseText),
+      cancel,
+    );
+  };
   try {
     const response = await fetch("/api/notebooks/" + notebookId + "/chat", {
       method: "POST",
@@ -5279,24 +4507,30 @@ async function sendMessage(
         // New sources are listed by the notebook refresh below; select them now.
         if (event.sourcesChanged && location.hash === "#notebook/" + notebookId)
           for (const id of event.sourceIds) state.selected.add(id);
+        if (event.meta?.retrying) {
+          statusLabel = t("Rate limited — retrying…");
+          if (!responseText)
+            output.replaceChildren(busy(statusLabel), cancel);
+        } else if (event.meta?.retrieval === "no sources") {
+          statusLabel = t("Answering without sources…");
+        }
         if (event.text && !event.done) {
           responseText += event.text;
-          output.replaceChildren(
-            el(
-              "div",
-              { class: "message-meta" },
-              icon("spark"),
-              "Folio / " + t("Working…"),
-            ),
-            el("div", { class: "prose" }, responseText),
-            cancel,
-          );
+          if (!renderTimer) renderTimer = setTimeout(paintStream, 50);
         }
         if (event.done) {
+          if (renderTimer) {
+            clearTimeout(renderTimer);
+            paintStream();
+          }
           done = true;
           if (event.warning) toast(event.warning);
         }
       }
+    }
+    if (renderTimer) {
+      clearTimeout(renderTimer);
+      paintStream();
     }
     if (!done) throw new Error("The response ended early. Retry generation.");
     if (location.hash === "#notebook/" + notebookId)
@@ -8792,7 +8026,7 @@ function semanticModal() {
     el("option", { value: "" }, t("Embedding model")),
   );
   for (const c of state.connections.filter((c) =>
-    ["openai", "openrouter", "ollama"].includes(c.provider),
+    ["openai", "openrouter", "ollama", "localopenai"].includes(c.provider),
   ))
     for (const m of c.models.filter((m) => m.capabilities.embeddings))
       models.append(

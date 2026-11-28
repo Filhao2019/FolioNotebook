@@ -166,14 +166,28 @@ export async function retrieve(
 ) {
   readySources(db, notebook, sourceIds);
   const marks = sourceIds.map(() => "?").join(",");
-  const all = db.all(
-    `SELECT c.*,s.title FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.notebook_id=? AND s.id IN (${marks}) ORDER BY s.created,c.ordinal`,
-    notebook,
-    ...sourceIds,
-  );
+  const countRow = db.get
+    ? db.get(
+        `SELECT COUNT(*) AS count FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.notebook_id=? AND s.id IN (${marks})`,
+        notebook,
+        ...sourceIds,
+      )
+    : null;
+  const loadByIds = (ids) => {
+    if (!ids.length) return [];
+    const idMarks = ids.map(() => "?").join(",");
+    const rows = db.all(
+      `SELECT c.*,s.title FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.notebook_id=? AND c.id IN (${idMarks})`,
+      notebook,
+      ...ids,
+    );
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return ids.map((id) => byId.get(id)).filter(Boolean);
+  };
+  let total = countRow ? countRow.count : null;
   const tokens = searchTerms(query);
   let lexical = [];
-  if (tokens.length)
+  if (tokens.length && !overview)
     lexical = db.all(
       `SELECT c.id,bm25(chunk_search) AS rank FROM chunk_search JOIN chunks c ON c.rowid=chunk_search.rowid JOIN sources s ON s.id=c.source_id WHERE chunk_search MATCH ? AND s.notebook_id=? AND s.id IN (${marks}) ORDER BY rank LIMIT 100`,
       tokens.map((t) => '"' + t + '"').join(" OR "),
@@ -184,7 +198,7 @@ export async function retrieve(
   let semanticUsed = false;
   if (embedding && !overview) {
     const stored = db.all(
-      `SELECT e.* FROM embeddings e JOIN chunks c ON c.id=e.chunk_id JOIN sources s ON s.id=c.source_id WHERE s.notebook_id=? AND s.id IN (${marks}) AND e.connection_id=? AND e.model=?`,
+      `SELECT e.chunk_id,e.vector FROM embeddings e JOIN chunks c ON c.id=e.chunk_id JOIN sources s ON s.id=c.source_id WHERE s.notebook_id=? AND s.id IN (${marks}) AND e.connection_id=? AND e.model=?`,
       notebook,
       ...sourceIds,
       embedding.id,
@@ -205,11 +219,17 @@ export async function retrieve(
         );
     }
   }
-  let selected;
+  let selected = [];
   if (overview) {
-    // Allocate fairly first, then sample from start to end. Truncating a larger
-    // sample afterwards biases small tools toward the beginning of each source.
-    const groups = sourceIds.map((id) => all.filter((c) => c.source_id === id));
+    // Load only chunk IDs/ordinals to pick evenly spaced samples without pulling full bodies.
+    const meta = db.all(
+      `SELECT c.id,c.source_id FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.notebook_id=? AND s.id IN (${marks}) ORDER BY s.created,c.ordinal`,
+      notebook,
+      ...sourceIds,
+    );
+    const groups = sourceIds.map((id) =>
+      meta.filter((c) => c.source_id === id),
+    );
     const counts = groups.map(() => 0);
     let remaining = Math.min(limit, 40);
     for (let depth = 0; depth < 20 && remaining > 0; depth++)
@@ -219,43 +239,56 @@ export async function retrieve(
           remaining--;
         }
       });
-    selected = [];
-    for (let depth = 0; depth < Math.max(...counts); depth++)
+    const pickedIds = [];
+    for (let depth = 0; depth < Math.max(0, ...counts); depth++)
       groups.forEach((group, i) => {
         if (depth >= counts[i]) return;
         const index =
           counts[i] === 1
             ? 0
             : Math.floor((depth * (group.length - 1)) / (counts[i] - 1));
-        selected.push(group[index]);
+        pickedIds.push(group[index].id);
       });
-  } else
-    selected = all
-      .filter((c) => ranks.has(c.id))
-      .sort((a, b) => ranks.get(b.id) - ranks.get(a.id))
-      .slice(0, limit);
+    selected = loadByIds(pickedIds);
+  } else if (ranks.size) {
+    const topIds = [...ranks.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([id]) => id);
+    selected = loadByIds(topIds);
+  }
   // A message with no searchable terms ("hi", "explain more") gets an evenly
   // spread sample instead of nothing.
-  if (!overview && !tokens.length && !semanticUsed)
-    selected = Array.from(
+  if (!overview && !tokens.length && !semanticUsed && (total === null || total > 0)) {
+    const meta = db.all(
+      `SELECT c.id FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.notebook_id=? AND s.id IN (${marks}) ORDER BY s.created,c.ordinal`,
+      notebook,
+      ...sourceIds,
+    );
+    if (total === null) total = meta.length;
+    const sampleIds = Array.from(
       new Set(
         Array.from(
           { length: limit },
-          (_, i) => all[Math.floor((i * all.length) / limit)],
+          (_, i) => meta[Math.floor((i * meta.length) / limit)]?.id,
         ).filter(Boolean),
       ),
     );
+    selected = loadByIds(sampleIds);
+  }
   // A whole video transcript is always read in full, whatever the keywords
   // (not for one flashcard, which gets the part about it: `focusPassage`).
   const whole = wholeTranscripts
-    ? all.filter(
-        (c) =>
-          c.ordinal === 0 &&
-          isTranscript(c.text) &&
-          !all.some((x) => x.source_id === c.source_id && x.ordinal > 0),
-      )
+    ? db
+        .all(
+          `SELECT c.*,s.title FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.notebook_id=? AND s.id IN (${marks}) AND c.ordinal=0 AND c.text LIKE '# %' AND NOT EXISTS (SELECT 1 FROM chunks x WHERE x.source_id=c.source_id AND x.ordinal>0) ORDER BY s.created`,
+          notebook,
+          ...sourceIds,
+        )
+        .filter((c) => c.ordinal === 0 && isTranscript(c.text))
     : [];
-  selected = [...whole, ...selected.filter((c) => !whole.includes(c))];
+  const wholeIds = new Set(whole.map((c) => c.id));
+  selected = [...whole, ...selected.filter((c) => !wholeIds.has(c.id))];
   return {
     chunks: selected.map((c, i) => ({
       id: i + 1,
@@ -266,7 +299,7 @@ export async function retrieve(
       section: c.ordinal + 1,
       text: c.text,
     })),
-    total: all.length,
+    total: total ?? selected.length,
     method: overview ? "source sampling" : semanticUsed ? "hybrid" : "keyword",
   };
 }

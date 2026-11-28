@@ -67,6 +67,15 @@ export const catalog = {
     protocol: "ollama",
     docs: "https://ollama.com/download",
   },
+  // Local OpenAI-compatible server (llama-server, LM Studio, vLLM, LiteLLM …).
+  // Loopback-only, opt-in via ALLOW_LOCAL_MODELS=true.
+  localopenai: {
+    name: "Local OpenAI-compatible (llama.cpp / LM Studio)",
+    base: "http://127.0.0.1:8080/v1",
+    protocol: "compatible",
+    docs: "https://github.com/ggml-org/llama.cpp/tree/master/tools/server",
+    localCustomUrl: true,
+  },
   // Ollama's hosted models (gpt-oss, DeepSeek, Qwen, Kimi, GLM …) through an
   // ollama.com API key; same API as the local app.
   ollamacloud: {
@@ -76,6 +85,64 @@ export const catalog = {
     docs: "https://ollama.com/settings/keys",
   },
 };
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+/**
+ * Validate and normalize a loopback base URL for `localopenai`.
+ * Only http(s) on loopback hosts, no embedded credentials, no query/hash.
+ */
+export function normalizeLocalBaseUrl(raw) {
+  let url;
+  try {
+    url = new URL(String(raw || "").trim());
+  } catch {
+    throw new AppError(
+      400,
+      "Enter a valid local server URL (for example http://127.0.0.1:8080/v1).",
+    );
+  }
+  assert(
+    ["http:", "https:"].includes(url.protocol),
+    400,
+    "Local server URL must use http:// or https://.",
+  );
+  assert(
+    LOOPBACK_HOSTS.has(url.hostname),
+    400,
+    "Local OpenAI-compatible endpoints must point to this computer (127.0.0.1, localhost or ::1).",
+  );
+  assert(
+    !url.username && !url.password && !url.search && !url.hash,
+    400,
+    "Local server URL must not include credentials, query parameters or fragments.",
+  );
+  const path = url.pathname.replace(/\/+$/, "");
+  return url.origin + (path || "/v1");
+}
+/**
+ * Encode/decode secret payloads that also carry a custom base URL (for `localopenai`).
+ * Plain string secrets remain backward-compatible.
+ */
+export function encodeConnectionSecret(providerId, key, baseUrl = "") {
+  if (providerId !== "localopenai") return key;
+  return JSON.stringify({
+    baseUrl: normalizeLocalBaseUrl(baseUrl || catalog.localopenai.base),
+    key: String(key || ""),
+  });
+}
+export function decodeConnectionSecret(providerId, secret) {
+  if (providerId !== "localopenai") return { key: secret, baseUrl: "" };
+  try {
+    const parsed = JSON.parse(secret);
+    if (parsed && typeof parsed === "object" && typeof parsed.baseUrl === "string")
+      return {
+        key: String(parsed.key || ""),
+        baseUrl: normalizeLocalBaseUrl(parsed.baseUrl),
+      };
+  } catch {
+    // Fallback for plain string if any test injects a bare key.
+  }
+  return { key: String(secret || ""), baseUrl: catalog.localopenai.base };
+}
 // Popular models from the Ollama library that Folio can download into the
 // local Ollama app. Installed models are discovered from Ollama itself.
 export const ollamaLibrary = [
@@ -136,34 +203,97 @@ export function effortFor(protocol, providerId, model, effort) {
     return { budget, effort: twoStepEffort(level) };
   return null;
 }
-export async function* sseEvents(body) {
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+const sleep = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason || new Error("Aborted"));
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason || new Error("Aborted"));
+      },
+      { once: true },
+    );
+  });
+function retryDelayMs(response, attempt, baseDelay) {
+  const header = response?.headers?.get?.("retry-after");
+  if (header) {
+    if (/^\d+$/.test(header.trim()))
+      return Math.min(30_000, Math.max(250, Number(header.trim()) * 1000));
+    const at = Date.parse(header);
+    if (Number.isFinite(at))
+      return Math.min(30_000, Math.max(250, at - Date.now()));
+  }
+  return Math.min(15_000, baseDelay * 2 ** attempt);
+}
+export async function* sseEvents(
+  body,
+  /** @type {{ idleTimeoutMs?: number, signal?: AbortSignal }} */ {
+    idleTimeoutMs = 0,
+    signal,
+  } = {},
+) {
   assert(body, 502, "Provider returned an empty stream.");
   const decoder = new TextDecoder();
   let pending = "",
     total = 0;
-  for await (const bytes of body) {
-    total += bytes.length;
-    assert(
-      total < 4_000_000,
-      502,
-      "Provider output exceeded the safety limit.",
-    );
-    // Normalize after joining: a network packet may end between CR and LF.
-    pending = (pending + decoder.decode(bytes, { stream: true })).replace(
-      /\r\n/g,
-      "\n",
-    );
-    let boundary;
-    while ((boundary = pending.indexOf("\n\n")) !== -1) {
-      const frame = pending.slice(0, boundary);
-      pending = pending.slice(boundary + 2);
-      const data = frame
-        .split("\n")
-        .filter((l) => l.startsWith("data:"))
-        .map((l) => l.slice(5).trimStart())
-        .join("\n");
-      if (data && data !== "[DONE]") yield JSON.parse(data);
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      let readPromise = reader.read();
+      let timer;
+      if (idleTimeoutMs > 0) {
+        readPromise = Promise.race([
+          readPromise,
+          new Promise((_, reject) => {
+            timer = setTimeout(() => {
+              reject(
+                new AppError(
+                  504,
+                  "The provider stopped sending data. Retry or choose a faster model.",
+                ),
+              );
+              void reader.cancel().catch(() => {});
+            }, idleTimeoutMs);
+          }),
+        ]);
+      }
+      let chunk;
+      try {
+        chunk = await readPromise;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (signal?.aborted) throw signal.reason || new Error("Aborted");
+      if (chunk.done) break;
+      const bytes = chunk.value;
+      total += bytes.length;
+      assert(
+        total < 4_000_000,
+        502,
+        "Provider output exceeded the safety limit.",
+      );
+      // Normalize after joining: a network packet may end between CR and LF.
+      pending = (pending + decoder.decode(bytes, { stream: true })).replace(
+        /\r\n/g,
+        "\n",
+      );
+      let boundary;
+      while ((boundary = pending.indexOf("\n\n")) !== -1) {
+        const frame = pending.slice(0, boundary);
+        pending = pending.slice(boundary + 2);
+        const data = frame
+          .split("\n")
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trimStart())
+          .join("\n");
+        if (data && data !== "[DONE]") yield JSON.parse(data);
+      }
     }
+  } finally {
+    reader.releaseLock();
   }
   if (pending.startsWith("data:") && pending.slice(5).trim() !== "[DONE]")
     yield JSON.parse(pending.slice(5).trim());
@@ -173,48 +303,115 @@ export function createProvider(providerId, key, options = {}) {
   if (providerId === "claude") return createClaudeProvider(options);
   const config = catalog[providerId];
   assert(config, 400, "Unknown provider.");
+  const decoded =
+    providerId === "localopenai"
+      ? (() => {
+          const parsed = decodeConnectionSecret(providerId, key);
+          return options.baseUrl
+            ? { key: parsed.key, baseUrl: normalizeLocalBaseUrl(options.baseUrl) }
+            : parsed;
+        })()
+      : { key, baseUrl: config.base };
+  const activeKey = decoded.key;
+  const baseUrl = decoded.baseUrl || config.base;
   const fetcher = options.fetcher || fetch;
+  const maxRetries = options.maxRetries ?? 2;
+  const retryBaseDelayMs = options.retryBaseDelayMs ?? 1000;
+  // Local servers send headers only after loading the model, which can take minutes on CPU.
+  const defaultConnectTimeoutMs =
+    options.connectTimeoutMs ??
+    (config.protocol === "ollama" || providerId === "localopenai"
+      ? 180_000
+      : 20_000);
+  const defaultIdleTimeoutMs = options.idleTimeoutMs ?? 60_000;
   const headers = {
     "Content-Type": "application/json",
     ...(config.protocol === "anthropic"
-      ? { "x-api-key": key, "anthropic-version": "2023-06-01" }
+      ? { "x-api-key": activeKey, "anthropic-version": "2023-06-01" }
       : config.protocol === "gemini"
-        ? { "x-goog-api-key": key }
-        : config.protocol === "ollama" && !key
+        ? { "x-goog-api-key": activeKey }
+        : (config.protocol === "ollama" || providerId === "localopenai") &&
+            !activeKey
           ? {}
-          : { Authorization: `Bearer ${key}` }),
+          : { Authorization: `Bearer ${activeKey}` }),
   };
   async function request(
     path,
     body = undefined,
     signal = undefined,
-    timeout = 90000,
+    timeout = defaultConnectTimeoutMs,
+    /** @type {{ retries?: number, onRetry?: (info: { attempt: number, waitMs: number, status: number }) => void }} */ {
+      retries = maxRetries,
+      onRetry,
+    } = {},
   ) {
-    let response;
-    try {
-      response = await fetcher(config.base + path, {
-        method: body ? "POST" : "GET",
-        headers,
-        body: body ? JSON.stringify(body) : undefined,
-        signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
-          : AbortSignal.timeout(timeout),
-        redirect: "error",
-      });
-    } catch {
-      throw new AppError(
-        502,
-        "Cannot reach the selected provider. Check your connection and retry.",
+    let lastStatus = 0;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const controller = new AbortController();
+      const onOuterAbort = () => controller.abort(signal?.reason);
+      if (signal) {
+        if (signal.aborted)
+          throw new AppError(499, "Request cancelled.");
+        signal.addEventListener("abort", onOuterAbort, { once: true });
+      }
+      const connectTimer = setTimeout(
+        () => controller.abort(new Error("connect-timeout")),
+        timeout,
       );
-    }
-    if (!response.ok) {
+      let response;
+      try {
+        response = await fetcher(baseUrl + path, {
+          method: body ? "POST" : "GET",
+          headers,
+          body: body ? JSON.stringify(body) : undefined,
+          signal: controller.signal,
+          redirect: "error",
+        });
+      } catch {
+        clearTimeout(connectTimer);
+        signal?.removeEventListener("abort", onOuterAbort);
+        if (signal?.aborted)
+          throw new AppError(499, "Request cancelled.");
+        if (attempt < retries) {
+          const wait = retryDelayMs(null, attempt, retryBaseDelayMs);
+          onRetry?.({ attempt: attempt + 1, waitMs: wait, status: 0 });
+          await sleep(wait, signal).catch(() => {
+            throw new AppError(499, "Request cancelled.");
+          });
+          continue;
+        }
+        throw new AppError(
+          502,
+          "Cannot reach the selected provider. Check your connection and retry.",
+        );
+      }
+      // Clear connect timeout once headers arrive; body streaming has its own idle/total timers.
+      clearTimeout(connectTimer);
+      signal?.removeEventListener("abort", onOuterAbort);
+      if (response.ok) return response;
+      lastStatus = response.status;
       await response.body?.cancel();
+      if (RETRYABLE_STATUS.has(response.status) && attempt < retries) {
+        const wait = retryDelayMs(response, attempt, retryBaseDelayMs);
+        onRetry?.({
+          attempt: attempt + 1,
+          waitMs: wait,
+          status: response.status,
+        });
+        await sleep(wait, signal).catch(() => {
+          throw new AppError(499, "Request cancelled.");
+        });
+        continue;
+      }
       throw new AppError(
         response.status === 401 || response.status === 403 ? 400 : 502,
         `Provider rejected the request (HTTP ${response.status}). Check the API key, model access, billing and quota.`,
       );
     }
-    return response;
+    throw new AppError(
+      502,
+      `Provider rejected the request (HTTP ${lastStatus || 502}). Check the API key, model access, billing and quota.`,
+    );
   }
   const adapter = {
     id: providerId,
@@ -279,6 +476,7 @@ export function createProvider(providerId, key, options = {}) {
           { model, stream: false },
           undefined,
           3_600_000,
+          { retries: 0 },
         )
       ).json();
       assert(
@@ -310,6 +508,9 @@ export function createProvider(providerId, key, options = {}) {
       // A number caches only that many leading characters: the part that
       // does not change with the question.
       cache = false,
+      totalTimeoutMs = 300_000,
+      idleTimeoutMs = defaultIdleTimeoutMs,
+      onRetry,
     }) {
       const reasoning = effortFor(config.protocol, providerId, model, effort);
       const cached = cache === true ? system.length : cache;
@@ -388,14 +589,29 @@ export function createProvider(providerId, key, options = {}) {
               ? { reasoning: { effort: reasoning.effort } }
               : { reasoning_effort: reasoning.effort }
             : {}),
-          ...(config.protocol === "ollama"
+          ...(config.protocol === "ollama" || providerId === "localopenai"
             ? {}
             : { stream_options: { include_usage: true } }),
         };
       }
-      const response = await request(path, body, signal);
+      const totalSignal =
+        totalTimeoutMs > 0
+          ? signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(totalTimeoutMs)])
+            : AbortSignal.timeout(totalTimeoutMs)
+          : signal;
+      const response = await request(
+        path,
+        body,
+        totalSignal,
+        defaultConnectTimeoutMs,
+        { onRetry },
+      );
       let completed = false;
-      for await (const event of sseEvents(response.body)) {
+      for await (const event of sseEvents(response.body, {
+        idleTimeoutMs,
+        signal: totalSignal,
+      })) {
         if (
           event.error ||
           event.type === "error" ||
@@ -481,7 +697,7 @@ export function createProvider(providerId, key, options = {}) {
     },
     async embed(model, texts) {
       assert(
-        ["openai", "openrouter", "ollama"].includes(providerId),
+        ["openai", "openrouter", "ollama", "localopenai"].includes(providerId),
         400,
         "This provider does not have an embedding adapter.",
       );
