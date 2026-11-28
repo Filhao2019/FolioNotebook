@@ -34,10 +34,14 @@ export async function passwordHash(password) {
   return `${salt}:${Buffer.from(key).toString("hex")}`;
 }
 export async function verifyPassword(password, stored) {
-  if (!stored) return false;
-  const [salt, encoded] = stored.split(":");
+  if (!stored || typeof stored !== "string") return false;
+  const parts = stored.split(":");
+  if (parts.length !== 2 || !parts[0] || !/^[0-9a-f]{128}$/i.test(parts[1]))
+    return false;
+  const [salt, encoded] = parts;
   const key = await scrypt(password, salt);
-  return timingSafeEqual(Buffer.from(encoded, "hex"), Buffer.from(key));
+  const expected = Buffer.from(encoded, "hex");
+  return expected.length === key.length && timingSafeEqual(expected, key);
 }
 function seal(key, value, aad) {
   const iv = randomBytes(12),

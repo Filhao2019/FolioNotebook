@@ -3,7 +3,7 @@
 // node --test.
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { rm } from "node:fs/promises";
+import { rm, readdir } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -152,12 +152,33 @@ export async function listUpdates(
 }
 
 /**
+ * Remove stale Folio installer downloads from `dir`, keeping `keepName` if given.
+ * @param {string} dir
+ * @param {string} [keepName]
+ */
+export async function cleanupOldUpdates(dir, keepName = "") {
+  let entries;
+  try {
+    entries = await readdir(dir);
+  } catch {
+    return;
+  }
+  const installerPattern = /^Folio-(?:Setup-)?\d+\.\d+\.\d+(?:-mac-(?:arm64|x64)\.zip|-linux-amd64\.deb|\.exe)$/;
+  await Promise.all(
+    entries
+      .filter((name) => name !== keepName && installerPattern.test(name))
+      .map((name) => rm(join(dir, name), { force: true }).catch(() => {})),
+  );
+}
+
+/**
  * Download one update into `dir` and check it against GitHub's checksum.
  * Resolves to the file path.
  * @param {Update} update
  * @param {string} dir
  */
 export async function downloadUpdate(update, dir) {
+  await cleanupOldUpdates(dir, update.name);
   const response = await fetch(update.url);
   if (!response.ok || !response.body)
     throw new Error(`Update download failed (${response.status}).`);

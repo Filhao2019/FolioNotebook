@@ -31,10 +31,11 @@ export function validateUpload(name, buffer) {
   else assert(!buffer.includes(0), 415, "Text files must contain UTF-8 text.");
   return format;
 }
-export function createIngestor(db, scanner) {
-  let busy = false,
-    stopped = false;
+export function createIngestor(db, scanner, { concurrency = 2 } = {}) {
+  const maxConcurrent = Math.max(1, Math.min(4, Math.floor(concurrency)));
+  let stopped = false;
   const active = new Map();
+  const running = new Set();
   db.run(
     "UPDATE jobs SET status='queued' WHERE status='running' AND attempts < 3",
   );
@@ -47,21 +48,7 @@ export function createIngestor(db, scanner) {
   db.run(
     "UPDATE sources SET status='failed',error='Processing interrupted. Retry this source.' WHERE id IN (SELECT source_id FROM jobs WHERE status='failed')",
   );
-  async function tick() {
-    if (busy || stopped) return;
-    const job = db.get(
-      "SELECT j.*,s.path,s.format FROM jobs j JOIN sources s ON s.id=j.source_id WHERE j.status='queued' ORDER BY j.updated LIMIT 1",
-    );
-    if (!job) return;
-    busy = true;
-    db.run(
-      "UPDATE jobs SET status='running',attempts=attempts+1,updated=CURRENT_TIMESTAMP WHERE id=?",
-      job.id,
-    );
-    db.run(
-      "UPDATE sources SET status='processing',error=NULL WHERE id=?",
-      job.source_id,
-    );
+  async function processJob(job) {
     try {
       if (scanner) {
         try {
@@ -115,6 +102,7 @@ export function createIngestor(db, scanner) {
         });
       });
       if (
+        stopped ||
         !db.get("SELECT id FROM sources WHERE id=?", job.source_id) ||
         db.get("SELECT status FROM jobs WHERE id=?", job.id)?.status ===
           "cancelled"
@@ -142,30 +130,78 @@ export function createIngestor(db, scanner) {
         );
       });
     } catch (error) {
-      if (
-        !stopped &&
-        db.get("SELECT status FROM jobs WHERE id=?", job.id)?.status !==
+      if (stopped) return;
+      try {
+        if (
+          db.get("SELECT status FROM jobs WHERE id=?", job.id)?.status !==
           "cancelled"
-      ) {
-        const message = String(error.message).slice(0, 400);
-        db.run(
-          "UPDATE sources SET status='failed',error=? WHERE id=?",
-          message,
-          job.source_id,
-        );
-        db.run(
-          "UPDATE jobs SET status='failed',error=?,updated=CURRENT_TIMESTAMP WHERE id=?",
-          message,
-          job.id,
+        ) {
+          const message = String(error?.message || "Document parsing failed.").slice(
+            0,
+            400,
+          );
+          db.run(
+            "UPDATE sources SET status='failed',error=? WHERE id=?",
+            message,
+            job.source_id,
+          );
+          db.run(
+            "UPDATE jobs SET status='failed',error=?,updated=CURRENT_TIMESTAMP WHERE id=?",
+            message,
+            job.id,
+          );
+        }
+      } catch (dbError) {
+        console.error(
+          "Ingestion status update failed:",
+          dbError?.constructor?.name || "Error",
         );
       }
     } finally {
       active.delete(job.source_id);
-      busy = false;
+    }
+  }
+  async function tick() {
+    if (stopped || running.size >= maxConcurrent) return;
+    while (!stopped && running.size < maxConcurrent) {
+      let job;
+      try {
+        job = db.transaction(() => {
+          const next = db.get(
+            "SELECT j.*,s.path,s.format FROM jobs j JOIN sources s ON s.id=j.source_id WHERE j.status='queued' ORDER BY j.updated LIMIT 1",
+          );
+          if (!next) return null;
+          db.run(
+            "UPDATE jobs SET status='running',attempts=attempts+1,updated=CURRENT_TIMESTAMP WHERE id=?",
+            next.id,
+          );
+          db.run(
+            "UPDATE sources SET status='processing',error=NULL WHERE id=?",
+            next.source_id,
+          );
+          return next;
+        });
+      } catch (error) {
+        console.error(
+          "Ingestion queue poll failed:",
+          error?.constructor?.name || "Error",
+        );
+        return;
+      }
+      if (!job) return;
+      const work = processJob(job).finally(() => {
+        running.delete(work);
+      });
+      running.add(work);
     }
   }
   const timer = setInterval(() => {
-    void tick();
+    void tick().catch((error) =>
+      console.error(
+        "Ingestion tick failed:",
+        error?.constructor?.name || "Error",
+      ),
+    );
   }, 500);
   timer.unref();
   return {
@@ -179,6 +215,7 @@ export function createIngestor(db, scanner) {
       stopped = true;
       clearInterval(timer);
       await Promise.all([...active.values()].map((w) => w.terminate()));
+      await Promise.allSettled([...running]);
     },
   };
 }

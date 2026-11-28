@@ -19,6 +19,7 @@ import {
 } from "./runtime.js";
 import {
   assetName,
+  cleanupOldUpdates,
   downloadUpdate,
   installCommand,
   listUpdates,
@@ -334,6 +335,7 @@ function startUpdates(config) {
   updater.blocked = updateBlocker();
   updater.autoUpdate = config.autoUpdate !== false;
   if (updater.blocked) return;
+  void cleanupOldUpdates(app.getPath("temp"));
   void checkForUpdates();
   setInterval(() => void checkForUpdates(), CHECK_EVERY).unref();
 }
